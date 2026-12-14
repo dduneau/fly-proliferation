@@ -43,8 +43,9 @@ prolif_fit <- function(d, k = 6, n_sim = 10000, seed = 1, control_frac = 0.1, n_
   # Step 2: one smooth for the reference, a difference smooth for the other group through an
   # ordered factor, each penalized by REML; the difference smooth is constrained to 0 at t0.
   # Its p-value (summary) is approximate: in simulations of the protocol's design with no
-  # difference, it was below 0.05 in about 11% of experiments. The simultaneous band (step 5)
-  # held its level (about 6%), so it is the one to read for whether the groups differ.
+  # difference it was below 0.05 in 7% of experiments with a constant spread of loads and 15%
+  # with the spread observed in real data. The simultaneous band (step 5) is the one to read,
+  # at 3% and about 10% under the same two conditions.
   fit <- gam(log2_load ~ s(time, k = k_use) + s(time, by = groupO, k = k_use, pc = t0),
              data = d, method = "REML")
   st <- summary(fit)$s.table

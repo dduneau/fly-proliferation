@@ -14,7 +14,9 @@ has_svglite <- requireNamespace("svglite", quietly = TRUE)
 `%||%` <- function(a, b) if (is.null(a)) b else a
 source("prolif_core.R")
 
-APP_VERSION <- "1.0"
+APP_VERSION <- "1.1"
+FIG_W <- 9.5; FIG_H <- 8.5          # saved and on-screen shape of the curves figure
+FLY_W <- 7.5; FLY_H <- 5
 EXAMPLE_FILE <- "example_proliferation_CS_sexdim.csv"
 EXAMPLE_TIME0 <- "example_time0_CS_sexdim.csv"
 N_SIM <- 10000          # protocol, step 4
@@ -168,14 +170,15 @@ for (r in unique(d$replicate)) {                  # each replicate experiment se
   print(res$band_excl)          # step 5: where the simultaneous band excludes zero
   print(tab$params)             # steps 6, 8, 9
   print(tab$exist)              # draws in which each quantity exists
-  ggsave(paste0("Proliferation_curves_", r, ".pdf"), plot_curves(res, tab, cols), width = 11, height = 8.5)
+  ggsave(paste0("Proliferation_curves_", r, ".pdf"), plot_curves(res, tab, cols), width = 9.5, height = 8.5)
 }
 ')
 }
 
 # ------------------------------------------------------------------ UI
 ui <- page_sidebar(
-  title = "Early proliferation: two groups compared with a GAM",
+  title = span("Early proliferation: two groups compared with a GAM ",
+               span(style = "font-size:0.65em; font-weight:400; opacity:0.7;", paste0("v", APP_VERSION))),
   tags$head(tags$script(HTML(DL_JS)), tags$style(HTML("select.shiny-input-select:not(.selectized) { appearance: auto; -webkit-appearance: menulist; }"))),
   sidebar = sidebar(width = 350,
     accordion(id = "steps", open = c("Data", "Comparison"),
@@ -230,11 +233,11 @@ ui <- page_sidebar(
   navset_card_underline(
     nav_panel("Curves",
       uiOutput("rep_pick_curves"),
-      div(style = "max-width: 1100px", plotOutput("curves", height = "auto")),
+      div(style = "max-width: 950px", plotOutput("curves", height = "auto")),
       div(dl_button("dl_pdf", "PDF"), dl_button("dl_png", "PNG"), if (has_svglite) dl_button("dl_svg", "SVG"))),
     nav_panel("Flies over time",
       uiOutput("rep_pick_flies"),
-      div(style = "max-width: 1000px", plotOutput("flies_plot", height = "auto")),
+      div(style = "max-width: 820px", plotOutput("flies_plot", height = "auto")),
       div(dl_button("dl_pdf2", "PDF"), dl_button("dl_png2", "PNG"), if (has_svglite) dl_button("dl_svg2", "SVG"))),
     nav_panel("Results", uiOutput("results_ui"), dl_button("dl_results", "Results (CSV)")),
     nav_panel("Flies", p(class = "small text-muted", "Every fly and time zero tube, with how it was used. The R code runs on this table."),
@@ -426,7 +429,7 @@ server <- function(input, output, session) {
     if (r != "All") p + patchwork::plot_annotation(title = r) else p
   })
   # same shape on screen as the saved file (11 x 8.5 in), whatever the width of the window
-  output$curves <- renderPlot(the_curves(), res = 96, height = function() round(session$clientData$output_curves_width * 8.5 / 11))
+  output$curves <- renderPlot(the_curves(), res = 96, height = function() round(session$clientData$output_curves_width * FIG_H / FIG_W))
 
   the_flies_plot <- reactive({
     r <- pick(input$rep_flies); pf <- flies(); s <- settings()
@@ -434,7 +437,7 @@ server <- function(input, output, session) {
     p <- plot_flies(fl, lv(), 0, group_colours(lv()), xlab = s$xlab)
     if (r != "All") p + ggtitle(r) else p
   })
-  output$flies_plot <- renderPlot(the_flies_plot(), res = 96, height = function() round(session$clientData$output_flies_plot_width * 5 / 8))
+  output$flies_plot <- renderPlot(the_flies_plot(), res = 96, height = function() round(session$clientData$output_flies_plot_width * FLY_H / FLY_W))
 
   output$results_ui <- renderUI({
     l <- lv()
@@ -446,10 +449,10 @@ server <- function(input, output, session) {
         h6("Where the groups differ: simultaneous 95% band of the difference (step 5)"),
         p(if (nrow(be)) paste0("The band excludes zero from ", paste(sprintf("%.1f to %.1f h (%s)", be$From, be$To, be$Sign), collapse = "; "), ".")
           else "The band includes zero over the whole window: no difference is shown at any time."),
-        p(class = "small text-muted", "This is the test of whether the groups differ at any time: in simulations of the protocol's design with no difference, the band excluded zero in about 6% of experiments, close to the 5% expected. At time 0 the difference is zero by construction, so where the band first excludes zero depends on the anchoring and the smoothing; it is not an estimate of when the groups began to diverge."),
+        p(class = "small text-muted", "This is the test of whether the groups differ at any time. In simulations of the protocol's design with no difference, the band excluded zero in 3% of experiments when the spread of loads was constant, but in about 10% when the spread grew over the window as it does in real data, because the model assumes it does not. A difference confined to the end of the window, where the spread is largest, therefore deserves more caution than its interval suggests. At time 0 the difference is zero by construction, so where the band first excludes zero depends on the anchoring and the smoothing; it is not an estimate of when the groups began to diverge."),
         h6("Difference smooth (step 2)"),
         renderTable(transform(st, edf = f1(edf), F = f1(F), p = fmt_p(p))),
-        p(class = "small text-muted", "The p-values of smooths are approximate. In the same simulations the difference smooth gave p < 0.05 in about 11% of experiments with no difference, twice the 5% expected: read it with the band, not instead of it."),
+        p(class = "small text-muted", "The p-values of smooths are approximate. In the same simulations the difference smooth gave p < 0.05 in 7% of experiments with no difference and a constant spread, and 15% with the observed spread: read it with the band, not instead of it."),
         h6(sprintf("Basis check, k = %d (step 3)", res$k_use)),
         renderTable(transform(kc, edf = f1(edf), k_index = f1(k_index), p = fmt_p(p))),
         p(class = "small text-muted", "A k-index below 1 with a small p and an edf close to k' means too little flexibility: increase k, and report how the parameters change."),
@@ -513,12 +516,12 @@ server <- function(input, output, session) {
   code <- reactive({ s <- settings(); s$lv <- lv(); r_code(s) })
   output$rcode <- renderText(code())
 
-  observeEvent(input$dl_pdf, send_file(session, "Proliferation_curves.pdf", "application/pdf", function(f) ggsave(f, the_curves(), width = 11, height = 8.5)))
-  observeEvent(input$dl_png, send_file(session, "Proliferation_curves.png", "image/png", function(f) ggsave(f, the_curves(), width = 11, height = 8.5, dpi = 300)))
-  observeEvent(input$dl_svg, send_file(session, "Proliferation_curves.svg", "image/svg+xml", function(f) ggsave(f, the_curves(), width = 11, height = 8.5, device = svglite::svglite)))
-  observeEvent(input$dl_pdf2, send_file(session, "Proliferation_flies.pdf", "application/pdf", function(f) ggsave(f, the_flies_plot(), width = 8, height = 5)))
-  observeEvent(input$dl_png2, send_file(session, "Proliferation_flies.png", "image/png", function(f) ggsave(f, the_flies_plot(), width = 8, height = 5, dpi = 300)))
-  observeEvent(input$dl_svg2, send_file(session, "Proliferation_flies.svg", "image/svg+xml", function(f) ggsave(f, the_flies_plot(), width = 8, height = 5, device = svglite::svglite)))
+  observeEvent(input$dl_pdf, send_file(session, "Proliferation_curves.pdf", "application/pdf", function(f) ggsave(f, the_curves(), width = FIG_W, height = FIG_H)))
+  observeEvent(input$dl_png, send_file(session, "Proliferation_curves.png", "image/png", function(f) ggsave(f, the_curves(), width = FIG_W, height = FIG_H, dpi = 300)))
+  observeEvent(input$dl_svg, send_file(session, "Proliferation_curves.svg", "image/svg+xml", function(f) ggsave(f, the_curves(), width = FIG_W, height = FIG_H, device = svglite::svglite)))
+  observeEvent(input$dl_pdf2, send_file(session, "Proliferation_flies.pdf", "application/pdf", function(f) ggsave(f, the_flies_plot(), width = FLY_W, height = FLY_H)))
+  observeEvent(input$dl_png2, send_file(session, "Proliferation_flies.png", "image/png", function(f) ggsave(f, the_flies_plot(), width = FLY_W, height = FLY_H, dpi = 300)))
+  observeEvent(input$dl_svg2, send_file(session, "Proliferation_flies.svg", "image/svg+xml", function(f) ggsave(f, the_flies_plot(), width = FLY_W, height = FLY_H, device = svglite::svglite)))
   observeEvent(input$dl_results, send_file(session, "Proliferation_results.csv", "text/csv", function(f) write.table(results_csv(), f, sep = ";", row.names = FALSE)))
   observeEvent(input$dl_pf, send_file(session, "Proliferation_flies.csv", "text/csv", function(f) write.csv(pf_out(), f, row.names = FALSE)))
   observeEvent(input$dl_methods, send_file(session, "Proliferation_methods.txt", "text/plain", function(f) writeLines(paste(methods(), collapse = "\n\n"), f)))

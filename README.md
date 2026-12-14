@@ -1,6 +1,6 @@
 # Fly Proliferation
 
-**Version 1.0.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
+**Version 1.1.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
 
 - where the groups differ, as a simultaneous band of the difference curve;
 - five parameters of each curve and their differences, with 95% intervals: growth, apparent lag, time of fastest growth, time to control and maximum;
