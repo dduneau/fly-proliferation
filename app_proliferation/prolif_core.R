@@ -21,10 +21,16 @@ PARAM_NAMES <- c(growth = "Growth (doublings/h)", lag = "Apparent lag (h)",
 # ------------------------------------------------------------------ steps 2 to 6
 # Fit the GAM, draw coefficient vectors, and compute the curves, the simultaneous band of the
 # difference and the five parameters of each curve, for the fit and for every draw.
-prolif_fit <- function(d, k = 6, n_sim = 10000, seed = 1, control_frac = 0.1, n_grid = 200) {
+prolif_fit <- function(d, k = 6, n_sim = 10000, seed = 1, control_frac = 0.1, n_grid = 200,
+                       t_from = NULL) {
   lv <- levels(d$group)
   stopifnot("two groups are needed" = length(lv) == 2)
   t0 <- min(d$time)
+  # The steepest point is sought from the first sampled time after the start, not from the
+  # start itself: nothing is observed between the inoculum and the first flies, so a steepest
+  # point there would be read off interpolation. How often it would have fallen in that gap is
+  # reported, because it means the growth rate has an early hump the sampling cannot resolve.
+  if (is.null(t_from)) { later <- d$time[d$time > t0]; t_from <- if (length(later)) min(later) else t0 }
   if (any(d$time == t0 & d$group != lv[1]))
     stop("rows at time ", t0, " must carry the reference level (", lv[1], ")")
   # k.check and the draws are random: set the seed, and give the caller back its own random state
@@ -87,7 +93,10 @@ prolif_fit <- function(d, k = 6, n_sim = 10000, seed = 1, control_frac = 0.1, n_
   # Step 6: the five parameters, for the fitted curves and for every draw
   par_of <- function(Fm, Dm) {                    # Fm, Dm: one row per curve, one column per grid time
     n <- nrow(Fm); idx <- seq_len(n)
-    i <- max.col(Dm, ties.method = "first")       # t*: steepest point
+    i_free <- max.col(Dm, ties.method = "first")  # steepest point anywhere, including the gap
+    Ds <- Dm; Ds[, tgrid < t_from] <- -Inf        # nothing is observed before t_from
+    i <- max.col(Ds, ties.method = "first")       # t*: steepest point within the sampled range
+    early_peak <- tgrid[i_free] < t_from
     growth <- Dm[cbind(idx, i)]
     fi <- Fm[cbind(idx, i)]; f0 <- Fm[, 1]
     below <- (col(Dm) > i) & (Dm <= control_frac * growth)
@@ -114,7 +123,7 @@ prolif_fit <- function(d, k = 6, n_sim = 10000, seed = 1, control_frac = 0.1, n_
                max = Fm[cbind(idx, im)],
                t_max = tgrid[im], y_growth = fi, y_start = f0,
                y_control = ifelse(has, Dm[cbind(idx, j)], NA),
-               lag_rate = lag_rate)
+               lag_rate = lag_rate, early_peak = early_peak)
   }
   est <- sim <- list()
   for (g in lv) {
@@ -122,7 +131,7 @@ prolif_fit <- function(d, k = 6, n_sim = 10000, seed = 1, control_frac = 0.1, n_
     est[[g]] <- par_of(rbind(drop(Xg %*% b)), rbind(drop(Dg %*% b)))
     sim[[g]] <- par_of(draws %*% t(Xg), draws %*% t(Dg))
   }
-  list(fit = fit, lv = lv, t0 = t0, k = k, k_use = k_use, seed = seed, n_sim = n_sim,
+  list(fit = fit, lv = lv, t0 = t0, t_from = t_from, k = k, k_use = k_use, seed = seed, n_sim = n_sim,
        control_frac = control_frac, tgrid = tgrid, curves = curves, band_crit = crit,
        band_excl = band_excl, smooth_test = smooth_test, kcheck = kcheck, est = est, sim = sim,
        data = d[, c("time", "group", "log2_load")],
@@ -157,9 +166,10 @@ prolif_summary <- function(res, margins = c(growth = NA, lag = NA, onset = NA, c
   params <- do.call(rbind, rows)
   # the maximum is a peak only when it is reached before the end of the window
   peak <- c(e1$t_max < end, e2$t_max < end)
-  exist <- data.frame(Quantity = c("Apparent lag defined (steepest slope > 0)", "Time to control reached", "Maximum is a peak, not the end of the window"),
-                      g1 = 100 * c(mean(is.finite(s1$lag)), mean(is.finite(s1$control)), mean(s1$t_max < end)),
-                      g2 = 100 * c(mean(is.finite(s2$lag)), mean(is.finite(s2$control)), mean(s2$t_max < end)))
+  exist <- data.frame(Quantity = c("Apparent lag defined (steepest slope > 0)", "Time to control reached", "Maximum is a peak, not the end of the window",
+                                   sprintf("Steepest point would fall before %g h, where nothing is observed", res$t_from)),
+                      g1 = 100 * c(mean(is.finite(s1$lag)), mean(is.finite(s1$control)), mean(s1$t_max < end), mean(s1$early_peak)),
+                      g2 = 100 * c(mean(is.finite(s2$lag)), mean(is.finite(s2$control)), mean(s2$t_max < end), mean(s2$early_peak)))
   names(exist)[2:3] <- paste0(lv, " (% of draws)")
   # growth during the apparent lag: near zero only if that window really was flat
   lag_rate <- data.frame(Group = lv,

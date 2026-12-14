@@ -6,6 +6,7 @@
 - five parameters of each curve and their differences, with 95% intervals: growth, apparent lag, time of fastest growth, time to control and maximum;
 - growth over the apparent lag, the number that separates a phase without growth from a slow start: the apparent lag is the intercept of the steepest tangent with the starting load, so it is positive for any curve that accelerates, and only a value near zero here means the curve was really flat;
 - the correlations between the five parameters across the draws, since all five are read from one fitted curve;
+- how often the steepest point of the curve would fall before the first sampled time, where nothing is observed: the steepest point is sought from that time on, so that the parameters are not read off interpolation between the inoculum and the first flies;
 - the protocol's figure, a methods paragraph and the R code of the analysis.
 
 The analysis is R itself (package `mgcv`). The app is built with shinylive, so R runs in the browser: there is no server, and the data are never uploaded. The first visit downloads R and the packages, which takes a few seconds.
@@ -74,15 +75,23 @@ The app opens the example with the seed and the equivalence margins of the origi
 
 ## How well the tests hold their level
 
-`tools/simulate_no_difference.R` simulates 200 experiments of the protocol's design in which the two groups share the same curve (the females of the example, with their observed spread). In these experiments each test should call about 5% of them different. They did so as follows:
+`tools/simulate_no_difference.R` simulates 200 experiments of the protocol's design in which the two groups share the same curve (the females of the example, with their observed spread at each time). Each test should call about 5% of them different.
 
-| Test | Called different |
-|---|---|
-| Simultaneous 95% band of the difference | 6.0% |
-| Difference smooth, p < 0.05 | 11.0% |
-| Growth, apparent lag, time of fastest growth, time to control, maximum (95% interval excludes 0) | 4.0%, 1.5%, 0.0%, 1.5%, 8.0% |
+| Test | Spread as observed (grows with time) | Spread held constant |
+|---|---|---|
+| Simultaneous 95% band of the difference | 10.5% | 3.0% |
+| Difference smooth, p < 0.05 | 15.0% | 7.0% |
+| Growth (95% interval excludes 0) | 7.0% | 3.5% |
+| Apparent lag | 5.5% | 2.0% |
+| Time of fastest growth | 0.0% | 0.0% |
+| Time to control | 2.0% | 0.5% |
+| Maximum | 13.0% | 5.5% |
 
-The simultaneous band holds its level, so the app reads it as the test of whether the groups differ. The p-value of the difference smooth is approximate, as for any penalized smooth in mgcv, and too optimistic here: the app reports it as approximate. The intervals of the parameters are conservative or close to nominal.
+Two things follow. With a constant spread every test holds its level or is conservative, and the band is the one to read: the p-value of the difference smooth is approximate, as for any penalized smooth in mgcv, and too optimistic.
+
+But the spread of log2 load grows several-fold over the window, from about 0.5 early to near 2 late, and the model assumes it does not. Under that spread the band's level roughly doubles, to about 10%, and the maximum's to 13%. The inflation falls in the late window, where the spread is largest, which is also where a difference between groups is most often reported. A difference confined to the end of the window therefore deserves more caution than its interval suggests; replicating the experiment is the answer, not a narrower interval. Fitting the variance as well as the mean (a location-scale model) would remove this, at the cost of a more complex fit, and is not what this app does.
+
+These rates depend on the fitting k only slightly: with the same simulated data, k = 6 and k = 10 gave 10.5% for the band and 13% for the maximum alike.
 
 The model is not symmetric in the two groups: the reference has its own smooth and the other group a difference smooth. With the example, swapping the reference moved the differences by up to 0.3 (apparent lag) and changed no reading. Choose the reference before looking at the results.
 

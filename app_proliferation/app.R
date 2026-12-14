@@ -112,8 +112,8 @@ methods_text <- function(all, tabs, s, info) {
             lv[1], lv[2], first$k_use),
     sprintf("Uncertainty was obtained from %s coefficient vectors drawn from the fitted model, with the covariance including the uncertainty in the smoothing parameters (random seed %d); 95%% intervals are the 2.5th and 97.5th percentiles across the draws. Whether the groups differ was assessed by a simultaneous 95%% band of the difference curve, computed from the same draws, and by the approximate test of the difference smooth.",
             format(N_SIM, big.mark = ","), s$seed),
-    sprintf("Five parameters were read from each curve: growth, the steepest slope (doublings per hour); the apparent lag, the time at which the tangent at the steepest point crosses the fitted load at time 0, which is positive for any curve that accelerates and is not by itself evidence of a phase without growth; the time of fastest growth, at which growth begins to slow; the time to control, the first time after it at which the slope falls below %.0f%% of its maximum; and the maximum load within the window. Each parameter and each difference between the groups is given with its 95%% interval%s.",
-            100 * CONTROL_FRAC,
+    sprintf("Five parameters were read from each curve, with the steepest point sought from %g h, the first sampled time after the start, since nothing is observed between the inoculum and the first flies: growth, the steepest slope (doublings per hour); the apparent lag, the time at which the tangent at the steepest point crosses the fitted load at time 0, which is positive for any curve that accelerates and is not by itself evidence of a phase without growth; the time of fastest growth, at which growth begins to slow; the time to control, the first time after it at which the slope falls below %.0f%% of its maximum; and the maximum load within the window. Each parameter and each difference between the groups is given with its 95%% interval%s.",
+            first$t_from, 100 * CONTROL_FRAC,
             if (length(mg)) paste0("; a parameter was called equivalent between the groups when the 90% interval of its difference fell within a margin set before the data were examined (", paste(sprintf("%s ± %s%s", PARAM_TEXT[names(mg)], mg, PARAM_UNIT[names(mg)]), collapse = ", "), ")") else ""),
     paste0(if (s$replicate != "") "Each replicate experiment was fitted separately. " else "",
            sprintf("Time points used: %s h. Analysis made with the Fly Proliferation app version %s (%s).", paste(s$times_used, collapse = ", "), APP_VERSION, versions)))
@@ -202,9 +202,9 @@ ui <- page_sidebar(
         checkboxGroupInput("times", "Time points used (h)", NULL, inline = TRUE),
         div(class = "small text-muted", style = "margin-top:-0.6rem; margin-bottom:0.8rem",
             "Time 0 is always kept. Leaving out time points shows how much the parameters depend on the sampling density. Use only times before any mortality."),
-        numericInput("k", "Basis dimension k", 6, min = 3, max = 20, step = 1),
+        numericInput("k", "Basis dimension k", 10, min = 3, max = 20, step = 1),
         div(class = "small text-muted", style = "margin-top:-0.6rem; margin-bottom:0.8rem",
-            "Start with 6. Increase it if the basis check in Results shows too little flexibility. It cannot exceed the number of time points minus one."),
+            "An upper bound on the flexibility, not a setting to tune: the penalty estimated by REML removes what is not needed. Set it comfortably large and check in Results that the edf stays well below k. The default is the number of time points, capped at 10. A sigmoid costs about 4 edf, and one further feature about 6 or 7."),
         numericInput("seed", "Random seed", 1, min = 1, step = 1),
         p(class = "small text-muted", sprintf("Fixed, as in the protocol: %s draws from the fitted model, and time to control when the growth rate falls below %.0f%% of its maximum.",
                                              format(N_SIM, big.mark = ","), 100 * CONTROL_FRAC))),
@@ -288,7 +288,10 @@ server <- function(input, output, session) {
   }, ignoreInit = TRUE)
 
   times_all <- reactive({ req(rv$d, nzchar(input$time %||% "")); tt <- num(rv$d[[input$time]]); sort(unique(tt[is.finite(tt) & tt > 0])) })
-  observeEvent(times_all(), updateCheckboxGroupInput(session, "times", choices = times_all(), selected = times_all(), inline = TRUE))
+  observeEvent(times_all(), {
+    updateCheckboxGroupInput(session, "times", choices = times_all(), selected = times_all(), inline = TRUE)
+    updateNumericInput(session, "k", value = min(10, length(times_all())))   # k is a ceiling; REML shrinks
+  })
   fly_groups <- reactive({ req(rv$d, nzchar(input$group %||% ""), nzchar(input$time %||% "")); tt <- num(rv$d[[input$time]]); chr(rv$d[[input$group]])[is.finite(tt) & tt > 0] })
   observeEvent(list(rv$d, input$group), { req(nzchar(input$group %||% "")); updateTextInput(session, "order", value = paste(default_order(fly_groups()), collapse = ", ")) })
 
@@ -403,6 +406,9 @@ server <- function(input, output, session) {
       if (r$k_use < r$k) w <- c(w, sprintf("%sk was lowered to %d, the number of time points minus one.", lab, r$k_use))
       tb <- tabs()[[nm]]
       if (any(tb$params$draws_both < 95)) w <- c(w, paste0(lab, if (nzchar(lab)) "some" else "Some", " parameters are missing in more than 5% of the draws (see Results); their intervals describe only the draws that reached them, the ones that reached them soonest."))
+      ep <- max(vapply(r$sim, function(s) mean(s$early_peak), 0))
+      if (ep > 0.02) w <- c(w, sprintf("%sIn %.0f%% of the draws the steepest point of the curve would fall before %g h, where nothing is observed between the inoculum and the first flies. The growth rate has an early rise the sampling cannot resolve; the steepest point is therefore sought from %g h on. Sampling every 30 min over the first hours would settle what happens there.",
+                                       lab, 100 * ep, r$t_from, r$t_from))
     }
     if (length(reps()) > 1) w <- c(w, "Each replicate is fitted separately. Report the differences of every replicate and their agreement (Results), rather than counting how many are significant.")
     if (length(w)) div(class = "alert alert-warning", tags$ul(lapply(w, tags$li)))
