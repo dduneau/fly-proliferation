@@ -55,7 +55,7 @@ order_levels <- function(values, text) {
 }
 fmt_p <- function(p) ifelse(is.na(p), "", ifelse(p < 1e-16, "< 1e-16", ifelse(p < 0.001, formatC(p, format = "e", digits = 1), formatC(p, format = "f", digits = 3))))
 pstat <- function(p) ifelse(p < 1e-16, "p < 1e-16", paste("p =", fmt_p(p)))
-PARAM_TEXT <- c(growth = "growth", lag = "lag", onset = "onset of control", control = "time to control", max = "maximum load")
+PARAM_TEXT <- c(growth = "growth", lag = "apparent lag", onset = "time of fastest growth", control = "time to control", max = "maximum load")
 f1 <- function(v, d = 2) ifelse(is.finite(v), formatC(v, format = "f", digits = d), "")
 
 # ------------------------------------------------------------------ downloads
@@ -112,7 +112,7 @@ methods_text <- function(all, tabs, s, info) {
             lv[1], lv[2], first$k_use),
     sprintf("Uncertainty was obtained from %s coefficient vectors drawn from the fitted model, with the covariance including the uncertainty in the smoothing parameters (random seed %d); 95%% intervals are the 2.5th and 97.5th percentiles across the draws. Whether the groups differ was assessed by a simultaneous 95%% band of the difference curve, computed from the same draws, and by the approximate test of the difference smooth.",
             format(N_SIM, big.mark = ","), s$seed),
-    sprintf("Five parameters were read from each curve: growth, the steepest slope (doublings per hour); lag, the time at which the tangent at the steepest point crosses the fitted load at time 0; onset of control, the time of the steepest slope; time to control, the first time after it at which the slope falls below %.0f%% of its maximum; and the maximum load within the window. Each parameter and each difference between the groups is given with its 95%% interval%s.",
+    sprintf("Five parameters were read from each curve: growth, the steepest slope (doublings per hour); the apparent lag, the time at which the tangent at the steepest point crosses the fitted load at time 0, which is positive for any curve that accelerates and is not by itself evidence of a phase without growth; the time of fastest growth, at which growth begins to slow; the time to control, the first time after it at which the slope falls below %.0f%% of its maximum; and the maximum load within the window. Each parameter and each difference between the groups is given with its 95%% interval%s.",
             100 * CONTROL_FRAC,
             if (length(mg)) paste0("; a parameter was called equivalent between the groups when the 90% interval of its difference fell within a margin set before the data were examined (", paste(sprintf("%s ± %s%s", PARAM_TEXT[names(mg)], mg, PARAM_UNIT[names(mg)]), collapse = ", "), ")") else ""),
     paste0(if (s$replicate != "") "Each replicate experiment was fitted separately. " else "",
@@ -131,6 +131,11 @@ methods_text <- function(all, tabs, s, info) {
       paste(c("Parameters, estimate [95% interval]:",
               sprintf("- %s (%s): %s %s; %s %s; difference %s (%s)", PARAM_TEXT[p$key], trimws(PARAM_UNIT[p$key]), lv[1], fmt_ci(p$est1, p$low1, p$high1, 2),
                       lv[2], fmt_ci(p$est2, p$low2, p$high2, 2), fmt_ci(p$diff, p$diff_low, p$diff_high, 2), p$verdict)), collapse = "\n"),
+      if (any(is.finite(tab$lag_rate$est)))
+        paste0("Over the apparent lag the fitted load rose at ",
+               paste(sprintf("%s %s", tab$lag_rate$Group, fmt_ci(tab$lag_rate$est, tab$lag_rate$low, tab$lag_rate$high, 2)), collapse = " and "),
+               " doublings per hour. A lag is a phase without growth, so this is what separates a lag from a slow start: near zero the window was flat, and a sizeable fraction of the growth rate means the load was already rising and the apparent lag only reflects the shape of the curve.")
+      else "",
       paste0(if (any(!tab$peak)) paste0("For ", paste(lv[!tab$peak], collapse = " and "), ", the maximum is the load at the end of the window, not a peak. ") else "",
              if (any(p$draws_both < 99.5)) paste0("Not every draw reached every parameter within the window (reached in both groups: ", paste(sprintf("%s, %.1f%% of draws", PARAM_TEXT[p$key[p$draws_both < 99.5]], p$draws_both[p$draws_both < 99.5]), collapse = "; "),
                                                   "); the intervals describe the draws in which they were reached.") else ""))
@@ -206,8 +211,8 @@ ui <- page_sidebar(
       accordion_panel("Equivalence margins", icon = icon("arrows-left-right-to-line"),
         p(class = "small text-muted", "Optional. Set them before looking at the results, and justify them in the paper. A parameter is equivalent when the 90% interval of the difference lies within ± its margin; otherwise the comparison is inconclusive."),
         numericInput("m_growth", "Growth (doublings/h)", NA, min = 0, step = 0.1),
-        numericInput("m_lag", "Lag (h)", NA, min = 0, step = 0.5),
-        numericInput("m_onset", "Onset of control (h)", NA, min = 0, step = 0.5),
+        numericInput("m_lag", "Apparent lag (h)", NA, min = 0, step = 0.5),
+        numericInput("m_onset", "Time of fastest growth (h)", NA, min = 0, step = 0.5),
         numericInput("m_control", "Time to control (h)", NA, min = 0, step = 0.5),
         numericInput("m_max", "Maximum (log2 CFU)", NA, min = 0, step = 0.5)),
       accordion_panel("Columns and labels", icon = icon("table-columns"),
@@ -444,7 +449,17 @@ server <- function(input, output, session) {
         p(class = "small text-muted", "A k-index below 1 with a small p and an edf close to k' means too little flexibility: increase k, and report how the parameters change."),
         h6(sprintf("Five parameters and their differences (steps 6, 8 and 9; seed %d, %s draws)", res$seed, format(res$n_sim, big.mark = ","))),
         renderTable(params_table(tab, l)),
-        p(class = "small text-muted", "Five parameters were examined; weigh the pattern rather than one verdict. Growth, lag and onset of control are all read from the steepest point, so they are not independent. Differ: the 95% interval of the difference excludes 0 (\"differ, within margin\" when its 90% interval also lies within the margin: real, but smaller than the difference set as meaningful). Equivalent: the 90% interval lies within the margin. A non-significant difference is not evidence of equality."),
+        p(class = "small text-muted", "Five parameters were examined; weigh the pattern rather than one verdict. Growth, apparent lag and time of fastest growth are all read from the steepest point, so they are not independent (see the correlations below). Differ: the 95% interval of the difference excludes 0 (\"differ, within margin\" when its 90% interval also lies within the margin: real, but smaller than the difference set as meaningful). Equivalent: the 90% interval lies within the margin. A non-significant difference is not evidence of equality."),
+        if (any(is.finite(tab$lag_rate$est)))
+          p(class = "small",
+            strong("Growth over the apparent lag: "),
+            paste(sprintf("%s %s", tab$lag_rate$Group, fmt_ci(tab$lag_rate$est, tab$lag_rate$low, tab$lag_rate$high, 2)), collapse = "; "),
+            " doublings per hour. The apparent lag is the intercept of the steepest tangent with the starting load, which is positive for any curve that accelerates. A lag is a phase without growth: near zero here, the window really was flat; a sizeable fraction of the growth rate above, the load was already rising and the apparent lag only reflects the shape of the curve."),
+        accordion(id = paste0("cors_", gsub("[^A-Za-z0-9]", "_", nm)), open = FALSE,
+          accordion_panel("Correlations between the parameters",
+            p(class = "small text-muted", "Across the draws, within each group. The five parameters are read from the same fitted curve, so they move together: a pair with a strong correlation carries one piece of evidence, not two."),
+            lapply(names(tab$cors), function(g)
+              tagList(h6(g), renderTable(round(tab$cors[[g]], 2), rownames = TRUE, digits = 2))))),
         h6("Draws in which each quantity exists"),
         renderTable(tab$exist, digits = 1),
         if (any(!tab$peak)) p(sprintf("For %s, the maximum is the load at the last time point, not a peak: label it as such.", paste(l[!tab$peak], collapse = " and "))),

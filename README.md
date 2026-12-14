@@ -3,7 +3,9 @@
 **Version 1.0.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
 
 - where the groups differ, as a simultaneous band of the difference curve;
-- five parameters of each curve and their differences, with 95% intervals: growth, lag, onset of control, time to control and maximum;
+- five parameters of each curve and their differences, with 95% intervals: growth, apparent lag, time of fastest growth, time to control and maximum;
+- growth over the apparent lag, the number that separates a phase without growth from a slow start: the apparent lag is the intercept of the steepest tangent with the starting load, so it is positive for any curve that accelerates, and only a value near zero here means the curve was really flat;
+- the correlations between the five parameters across the draws, since all five are read from one fitted curve;
 - the protocol's figure, a methods paragraph and the R code of the analysis.
 
 The analysis is R itself (package `mgcv`). The app is built with shinylive, so R runs in the browser: there is no server, and the data are never uploaded. The first visit downloads R and the packages, which takes a few seconds.
@@ -33,7 +35,7 @@ Both are per-fly tables saved by CFU Drop Counter with the protocol's settings: 
 
 This experiment predates the protocol's plate design. Each dilution was spotted on its own lid, so in CFU Drop Counter each lid was given its own plate name (plate01_dil5 …) and each fly one layout row per lid. A second set of 8 time zero tubes was not used as the inoculum and is not included.
 
-The app opens the example with the seed and the equivalence margins of the original analysis: seed 99; margins of 0.5 doublings/h for growth, 1 h for lag, onset and time to control, and 1 log2 for the maximum. It then gives the figure of the protocol.
+The app opens the example with the seed and the equivalence margins of the original analysis: seed 99; margins of 0.5 doublings/h for growth, 1 h for the apparent lag, the time of fastest growth and the time to control, and 1 log2 for the maximum. It then gives the figure of the protocol.
 
 ## Using the app
 
@@ -52,8 +54,8 @@ The app opens the example with the seed and the equivalence margins of the origi
 ## What it gives
 
 - **Curves**, the protocol's figure, in four panels. PDF, PNG or SVG.
-  - Fitted log2 load, with the end of the lag (dotted tangent at the steepest point) and the maximum.
-  - Growth rate, with the fastest growth (onset of control) and the time to control.
+  - Fitted log2 load, with the end of the apparent lag (dotted tangent at the steepest point) and the maximum.
+  - Growth rate, with the time of fastest growth and the time to control.
   - The difference between the groups, with its simultaneous 95% band and the time from which the band excludes zero.
   - The five parameters: the difference for each, with its 95% interval and reading.
 - **Flies over time**: every fly and the inoculum, with medians from the common start and the detection limit.
@@ -78,11 +80,11 @@ The app opens the example with the seed and the equivalence margins of the origi
 |---|---|
 | Simultaneous 95% band of the difference | 6.0% |
 | Difference smooth, p < 0.05 | 11.0% |
-| Growth, lag, onset of control, time to control, maximum (95% interval excludes 0) | 4.0%, 1.5%, 0.0%, 1.5%, 8.0% |
+| Growth, apparent lag, time of fastest growth, time to control, maximum (95% interval excludes 0) | 4.0%, 1.5%, 0.0%, 1.5%, 8.0% |
 
 The simultaneous band holds its level, so the app reads it as the test of whether the groups differ. The p-value of the difference smooth is approximate, as for any penalized smooth in mgcv, and too optimistic here: the app reports it as approximate. The intervals of the parameters are conservative or close to nominal.
 
-The model is not symmetric in the two groups: the reference has its own smooth and the other group a difference smooth. With the example, swapping the reference moved the differences by up to 0.3 (lag) and changed no reading. Choose the reference before looking at the results.
+The model is not symmetric in the two groups: the reference has its own smooth and the other group a difference smooth. With the example, swapping the reference moved the differences by up to 0.3 (apparent lag) and changed no reading. Choose the reference before looking at the results.
 
 ## Repository layout and updating
 

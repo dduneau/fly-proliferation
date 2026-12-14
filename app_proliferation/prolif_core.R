@@ -14,7 +14,8 @@ library(mgcv)
 library(ggplot2)
 library(patchwork)
 
-PARAM_NAMES <- c(growth = "Growth (doublings/h)", lag = "Lag (h)", onset = "Onset of control (h)",
+PARAM_NAMES <- c(growth = "Growth (doublings/h)", lag = "Apparent lag (h)",
+                 onset = "Time of fastest growth (h)",
                  control = "Time to control (h)", max = "Maximum (log2 CFU)")
 
 # ------------------------------------------------------------------ steps 2 to 6
@@ -93,13 +94,27 @@ prolif_fit <- function(d, k = 6, n_sim = 10000, seed = 1, control_frac = 0.1, n_
     has <- rowSums(below) > 0
     j <- max.col(below * 1, ties.method = "first")
     im <- max.col(Fm, ties.method = "first")
+    lagv <- ifelse(growth > 0, tgrid[i] - (fi - f0) / growth, NA)
+    # Growth during the apparent lag. The apparent lag is the intercept of the steepest
+    # tangent with the starting load, so it is positive for any curve that accelerates and
+    # does not by itself mean a phase without growth. This is the number that tells the two
+    # apart: near zero, the curve really was flat; a sizeable fraction of 'growth', it was not.
+    f_at <- function(tt) {                                   # linear interpolation on tgrid
+      tt <- pmin(pmax(tt, tgrid[1]), tgrid[length(tgrid)])
+      jj <- pmin(findInterval(tt, tgrid), length(tgrid) - 1L)
+      w <- (tt - tgrid[jj]) / (tgrid[jj + 1L] - tgrid[jj])
+      Fm[cbind(idx, jj)] * (1 - w) + Fm[cbind(idx, jj + 1L)] * w
+    }
+    ok_lag <- is.finite(lagv) & (lagv - t0) > 0.05           # no window to average over otherwise
+    lag_rate <- ifelse(ok_lag, (f_at(ifelse(ok_lag, lagv, t0)) - f0) / (lagv - t0), NA)
     data.frame(growth = growth,
-               lag = ifelse(growth > 0, tgrid[i] - (fi - f0) / growth, NA),
+               lag = lagv,
                onset = tgrid[i],
                control = ifelse(has, tgrid[j], NA),          # NA: not reached in the window
                max = Fm[cbind(idx, im)],
                t_max = tgrid[im], y_growth = fi, y_start = f0,
-               y_control = ifelse(has, Dm[cbind(idx, j)], NA))
+               y_control = ifelse(has, Dm[cbind(idx, j)], NA),
+               lag_rate = lag_rate)
   }
   est <- sim <- list()
   for (g in lv) {
@@ -142,11 +157,24 @@ prolif_summary <- function(res, margins = c(growth = NA, lag = NA, onset = NA, c
   params <- do.call(rbind, rows)
   # the maximum is a peak only when it is reached before the end of the window
   peak <- c(e1$t_max < end, e2$t_max < end)
-  exist <- data.frame(Quantity = c("Lag defined (steepest slope > 0)", "Time to control reached", "Maximum is a peak, not the end of the window"),
+  exist <- data.frame(Quantity = c("Apparent lag defined (steepest slope > 0)", "Time to control reached", "Maximum is a peak, not the end of the window"),
                       g1 = 100 * c(mean(is.finite(s1$lag)), mean(is.finite(s1$control)), mean(s1$t_max < end)),
                       g2 = 100 * c(mean(is.finite(s2$lag)), mean(is.finite(s2$control)), mean(s2$t_max < end)))
   names(exist)[2:3] <- paste0(lv, " (% of draws)")
-  list(params = params, exist = exist, peak = setNames(peak, lv))
+  # growth during the apparent lag: near zero only if that window really was flat
+  lag_rate <- data.frame(Group = lv,
+                         est = c(e1$lag_rate, e2$lag_rate),
+                         low = c(qnt(s1$lag_rate, c(0.025, 0.975))[1], qnt(s2$lag_rate, c(0.025, 0.975))[1]),
+                         high = c(qnt(s1$lag_rate, c(0.025, 0.975))[2], qnt(s2$lag_rate, c(0.025, 0.975))[2]),
+                         draws = c(100 * mean(is.finite(s1$lag_rate)), 100 * mean(is.finite(s2$lag_rate))),
+                         row.names = NULL)
+  # the five parameters are read from one curve, so they move together across the draws
+  cors <- setNames(lapply(list(s1, s2), function(s) {
+    m <- cor(s[, names(PARAM_NAMES)], use = "pairwise.complete.obs")
+    dimnames(m) <- list(PARAM_NAMES, PARAM_NAMES)
+    m
+  }), lv)
+  list(params = params, exist = exist, peak = setNames(peak, lv), lag_rate = lag_rate, cors = cors)
 }
 
 # ------------------------------------------------------------------ figure
@@ -212,7 +240,7 @@ plot_curves <- function(res, tab, cols, xlab = "Time post-injection (h)") {
     sc("Difference", FALSE) + labs(title = paste0("Difference, ", lv[2], " - ", lv[1]), x = xlab, y = "log2 difference")
 
   # the five parameters: the difference, its 95% interval and the reading
-  short <- c(growth = "Growth (doublings/h)", lag = "Lag (h)", onset = "Onset of control (h)", control = "Time to control (h)", max = "Maximum (log2 CFU)")
+  short <- PARAM_NAMES
   tb <- data.frame(y = rev(seq_len(nrow(p))), par = short[p$key], d = fmt_ci(p$diff, p$diff_low, p$diff_high), v = p$verdict)
   hdr <- nrow(p) + 1.2
   p_tab <- ggplot(tb) +
@@ -230,7 +258,7 @@ plot_curves <- function(res, tab, cols, xlab = "Time post-injection (h)") {
     patchwork::plot_layout(guides = "collect") +
     patchwork::plot_annotation(caption = paste0(
       "GAM fits with 95% bands (simultaneous for the difference), including smoothing uncertainty; both groups start at the dose measured at time 0.\n",
-      "Fitted load: end of the lag (dotted tangent at the steepest point) and maximum. Growth rate: fastest growth = onset of control, and time to control\n",
+      "Fitted load: end of the apparent lag (dotted tangent at the steepest point) and maximum. Growth rate: time of fastest growth, and time to control\n",
       "(growth below ", 100 * res$control_frac, "% of its maximum). Bars: 95% intervals from ", format(res$n_sim, big.mark = ","), " draws. ",
       "Difference: dotted line from where the simultaneous band excludes 0.\n",
       "Readings: differ = 95% interval excludes 0; equivalent = 90% interval within the margin set beforehand; otherwise inconclusive. n.r.: not reached by ",
