@@ -466,9 +466,9 @@ server <- function(input, output, session) {
             " doublings per hour. The apparent lag is the intercept of the steepest tangent with the starting load, which is positive for any curve that accelerates. A lag is a phase without growth: near zero here, the window really was flat; a sizeable fraction of the growth rate above, the load was already rising and the apparent lag only reflects the shape of the curve."),
         accordion(id = paste0("cors_", gsub("[^A-Za-z0-9]", "_", nm)), open = FALSE,
           accordion_panel("Correlations between the parameters",
-            p(class = "small text-muted", "Across the draws, within each group. The five parameters are read from the same fitted curve, so they move together: a pair with a strong correlation carries one piece of evidence, not two."),
-            lapply(names(tab$cors), function(g)
-              tagList(h6(g), renderTable(round(tab$cors[[g]], 2), rownames = TRUE, digits = 2))))),
+            p(class = "small text-muted", "Across the draws, within each group. The five parameters are read from the same fitted curve, so they move together: a pair with a strong correlation carries one piece of evidence, not two. No significance is marked, because the number of draws is chosen rather than sampled; what matters is the size."),
+            renderPlot(plot_cors(tab$cors), res = 96, height = 230,
+                       width = 190 + 150 * length(tab$cors)))),
         h6("Draws in which each quantity exists"),
         renderTable(tab$exist, digits = 1),
         if (any(!tab$peak)) p(sprintf("For %s, the maximum is the load at the last time point, not a peak: label it as such.", paste(l[!tab$peak], collapse = " and "))),

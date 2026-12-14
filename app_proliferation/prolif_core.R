@@ -278,6 +278,43 @@ plot_curves <- function(res, tab, cols, xlab = "Time post-injection (h)") {
     theme(legend.position = "top")
 }
 
+# Correlations between the five parameters across the draws, as a diverging heatmap of the
+# lower triangle. The value is printed in every cell, so the figure reads without the colour.
+# There are no significance marks: the number of draws is chosen, not sampled, so any
+# correlation would be "significant" at 10,000 draws. What matters is the size.
+plot_cors <- function(cors, base_size = 11) {
+  short <- c(growth = "Growth", lag = "Apparent lag", onset = "Fastest growth",
+             control = "Time to control", max = "Maximum")
+  key <- names(short)
+  d <- do.call(rbind, lapply(names(cors), function(g) {
+    m <- cors[[g]]; dimnames(m) <- list(key, key)
+    z <- as.data.frame(as.table(m), stringsAsFactors = FALSE)
+    names(z) <- c("a", "b", "r")
+    z <- z[match(z$a, key) > match(z$b, key), ]          # lower triangle, no diagonal
+    z$group <- g
+    z
+  }))
+  d$a <- factor(short[d$a], levels = rev(short[-1]))
+  d$b <- factor(short[d$b], levels = head(short, -1))
+  d$group <- factor(d$group, levels = names(cors))
+  ggplot(d, aes(b, a, fill = r)) +
+    geom_tile(colour = "#d9d9d9", linewidth = 0.6) +
+    geom_text(aes(label = sub("^(-?)0", "\\1", sprintf("%.2f", r)), colour = abs(r) > 0.6),
+              size = base_size * 0.3, show.legend = FALSE) +
+    scale_colour_manual(values = c(`FALSE` = "#191919", `TRUE` = "#ffffff")) +
+    scale_fill_gradient2(low = "#2370cd", mid = "#efefef", high = "#d1453b", midpoint = 0,
+                         limits = c(-1, 1), breaks = c(-1, 0, 1), labels = c("-1", "0", "+1"),
+                         name = NULL) +
+    facet_wrap(~group) + coord_fixed() + labs(x = NULL, y = NULL) +
+    theme_minimal(base_size = base_size) +
+    theme(panel.grid = element_blank(),
+          axis.text.x = element_text(angle = 30, hjust = 1, colour = "#191919"),
+          axis.text.y = element_text(colour = "#191919"),
+          axis.ticks = element_blank(),
+          strip.text = element_text(face = "bold"),
+          legend.key.height = grid::unit(1.7, "lines"), legend.key.width = grid::unit(0.5, "lines"))
+}
+
 # Individual flies over time, with medians from the common start and the detection limit.
 # 'fl': time, group, log2_load (NA when not detected), log2_lod, detected (TRUE/FALSE)
 plot_flies <- function(fl, lv, t0, cols, xlab = "Time post-injection (h)") {
