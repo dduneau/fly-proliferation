@@ -1,6 +1,6 @@
 # Fly Proliferation
 
-**Version 1.2.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
+**Version 1.4.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
 
 - where the groups differ, as a simultaneous band of the difference curve;
 - five parameters of each curve and their differences, with 95% intervals: growth, apparent lag, time of fastest growth, time to control and maximum;
@@ -98,6 +98,10 @@ But the spread of log2 load grows several-fold over the window, from about 0.5 e
 These rates depend on the fitting k only slightly: with the same simulated data, k = 6 and k = 10 gave 10.5% for the band and 13% for the maximum alike.
 
 The model is not symmetric in the two groups: the reference has its own smooth and the other group a difference smooth. With the example, swapping the reference moved the differences by up to 0.3 (apparent lag) and changed no reading. Choose the reference before looking at the results.
+
+### Saving a figure for a journal
+
+Under each figure, choose the width of the saved file and the size of its text. The file is written at that width in millimetres with the text at that many points, so it is placed in the manuscript without resizing: shrinking a figure afterwards shrinks its text with it. Cell Press columns are 85, 114 and 174 mm, and ask for 6 to 8 pt. The caption is rewrapped to the chosen width, and PNG is written at 600 dpi. Points, marks and line widths are scaled with the text, so the drawing does not look heavy beside it; lines are held at 0.5 pt or more so they still print. SVG keeps the text editable, so labels can be adjusted in Illustrator or Inkscape.
 
 ## Repository layout and updating
 

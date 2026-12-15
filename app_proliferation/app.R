@@ -14,7 +14,7 @@ has_svglite <- requireNamespace("svglite", quietly = TRUE)
 `%||%` <- function(a, b) if (is.null(a)) b else a
 source("prolif_core.R")
 
-APP_VERSION <- "1.2"
+APP_VERSION <- "1.4"
 FIG_W <- 9; FIG_H <- 9              # saved and on-screen shape of the curves figure
 FLY_W <- 7.5; FLY_H <- 5
 EXAMPLE_FILE <- "example_proliferation_CS_sexdim.csv"
@@ -60,6 +60,65 @@ fmt_p <- function(p) ifelse(is.na(p), "", ifelse(p < 1e-16, "< 1e-16", ifelse(p 
 pstat <- function(p) ifelse(p < 1e-16, "p < 1e-16", paste("p =", fmt_p(p)))
 PARAM_TEXT <- c(growth = "growth", lag = "apparent lag", onset = "time of fastest growth", control = "time to control", max = "maximum load")
 f1 <- function(v, d = 2) ifelse(is.finite(v), formatC(v, format = "f", digits = d), "")
+
+
+# ---------------------------------------------- figures at the size of a journal page
+# Cell Press column widths; the font is set in points, so it is the size it will be printed at.
+FIG_WIDTHS <- c("Single column (85 mm)" = 85, "1.5 column (114 mm)" = 114,
+                "Double column (174 mm)" = 174, "Screen (229 mm)" = 229)
+# Rescale every piece of text so the figure is legible at the chosen width, and rewrap the caption
+# to that width. The plots set their own sizes, so the existing theme is scaled rather than added to.
+# In patchwork the top object IS the last panel, and the caption sits in the annotation theme.
+pub_figure <- function(p, pt, mm = 174) {
+  MIN_LW <- 0.25                                 # mm, about 0.5 pt: thinner does not print
+  sized <- function(th, k) {                     # the theme's text and lines, scaled together
+    out <- list()
+    for (nm in names(th)) {
+      el <- th[[nm]]
+      if (inherits(el, "element_text") && is.numeric(el$size) && !inherits(el$size, "rel"))
+        out[[nm]] <- element_text(size = el$size * k)
+      else if (inherits(el, "element_line") && is.numeric(el$linewidth) && !inherits(el$linewidth, "rel"))
+        out[[nm]] <- element_line(linewidth = max(el$linewidth * k, MIN_LW))
+    }
+    if (length(out)) do.call(theme, out) else theme()
+  }
+  k_of   <- function(th) pt / (if (is.numeric(th$text$size)) th$text$size else 11)
+  rewrap <- function(txt) {
+    if (is.null(txt) || !nzchar(txt)) return(txt)
+    n <- max(30, floor(mm / (0.1764 * pt)))        # characters that fit on one line at this size
+    paste(strwrap(gsub("\n", " ", txt), width = n), collapse = "\n")
+  }
+  fix <- function(g) {
+    if (inherits(g, "patchwork")) {
+      g$patches$plots <- lapply(g$patches$plots, fix)
+      ann <- g$patches$annotation
+      if (!is.null(ann$theme))
+        g$patches$annotation$theme <- ann$theme + sized(ann$theme, k_of(ann$theme)) +
+                                      theme(text = element_text(size = pt))
+      for (nm in c("title", "subtitle", "caption"))
+        if (!is.null(ann[[nm]])) g$patches$annotation[[nm]] <- rewrap(ann[[nm]])
+    }
+    k <- k_of(g$theme)
+    g$theme <- g$theme + sized(g$theme, k) + theme(text = element_text(size = pt))
+    if (!is.null(g$labels$caption)) g$labels$caption <- rewrap(g$labels$caption)
+    # Points, lines and marks scale with the text, or the drawing looks heavy beside it.
+    # Layers are ggproto objects, so they must be copied; changing one in place would
+    # shrink the figure on screen as well, and again at every download.
+    if (length(g$layers)) g$layers <- lapply(g$layers, function(L) {
+      ap <- L$aes_params; chg <- list()
+      if (is.numeric(ap$size))      chg$size      <- ap$size * k
+      if (is.numeric(ap$linewidth)) chg$linewidth <- max(ap$linewidth * k, MIN_LW)
+      if (is.numeric(ap$stroke))    chg$stroke    <- ap$stroke * k
+      if (!length(chg)) return(L)
+      L2 <- ggproto(NULL, L); L2$aes_params <- modifyList(ap, chg); L2
+    })
+    g
+  }
+  fix(p)
+}
+
+# width and height in mm for a figure whose shape on screen is w_in by h_in
+pub_size <- function(mm, w_in, h_in) list(width = mm, height = mm * h_in / w_in, units = "mm")
 
 # ------------------------------------------------------------------ downloads
 # Files are made in R and handed to the browser as a data URL, which works under shinylive.
@@ -239,7 +298,15 @@ ui <- page_sidebar(
     nav_panel("Curves",
       uiOutput("rep_pick_curves"),
       div(style = "max-width: 950px", plotOutput("curves", height = "auto")),
-      div(dl_button("dl_pdf", "PDF"), dl_button("dl_png", "PNG"), if (has_svglite) dl_button("dl_svg", "SVG"))),
+      div(class = "d-flex align-items-end flex-wrap gap-2",
+          dl_button("dl_pdf", "PDF"), dl_button("dl_png", "PNG"), if (has_svglite) dl_button("dl_svg", "SVG"),
+          div(style = "width: 13rem", selectInput("fig_w", "Width of the saved figure", FIG_WIDTHS,
+                                                  selected = 174, selectize = FALSE)),
+          div(style = "width: 7rem", numericInput("fig_pt", "Font (pt)", 7, min = 4, max = 16, step = 0.5))),
+      p(class = "small text-muted mt-1",
+        "The saved figure is that many millimetres wide with text at that many points, ready to place without resizing. ",
+        "Cell Press columns are 85, 114 and 174 mm and ask for 6 to 8 pt. Four panels and the table need the full 174 mm; ",
+        "at 85 mm they overlap.")),
     nav_panel("Flies over time",
       uiOutput("rep_pick_flies"),
       div(style = "max-width: 820px", plotOutput("flies_plot", height = "auto")),
@@ -535,12 +602,19 @@ server <- function(input, output, session) {
   code <- reactive({ s <- settings(); s$lv <- lv(); r_code(s) })
   output$rcode <- renderText(code())
 
-  observeEvent(input$dl_pdf, send_file(session, "Proliferation_curves.pdf", "application/pdf", function(f) ggsave(f, the_curves(), width = FIG_W, height = FIG_H)))
-  observeEvent(input$dl_png, send_file(session, "Proliferation_curves.png", "image/png", function(f) ggsave(f, the_curves(), width = FIG_W, height = FIG_H, dpi = 300)))
-  observeEvent(input$dl_svg, send_file(session, "Proliferation_curves.svg", "image/svg+xml", function(f) ggsave(f, the_curves(), width = FIG_W, height = FIG_H, device = svglite::svglite)))
-  observeEvent(input$dl_pdf2, send_file(session, "Proliferation_flies.pdf", "application/pdf", function(f) ggsave(f, the_flies_plot(), width = FLY_W, height = FLY_H)))
-  observeEvent(input$dl_png2, send_file(session, "Proliferation_flies.png", "image/png", function(f) ggsave(f, the_flies_plot(), width = FLY_W, height = FLY_H, dpi = 300)))
-  observeEvent(input$dl_svg2, send_file(session, "Proliferation_flies.svg", "image/svg+xml", function(f) ggsave(f, the_flies_plot(), width = FLY_W, height = FLY_H, device = svglite::svglite)))
+  # the figure as it will be printed: the chosen width in mm, the font in points
+  fig_mm <- reactive(as.numeric(input$fig_w %||% 174))
+  fig_pt <- reactive({ v <- suppressWarnings(as.numeric(input$fig_pt)); if (is.na(v) || v <= 0) 7 else v })
+  save_fig <- function(f, p, w_in, h_in, ...) {
+    g <- pub_figure(p, fig_pt(), fig_mm()); d <- pub_size(fig_mm(), w_in, h_in)
+    ggsave(f, g, width = d$width, height = d$height, units = d$units, ...)
+  }
+  observeEvent(input$dl_pdf, send_file(session, "Proliferation_curves.pdf", "application/pdf", function(f) save_fig(f, the_curves(), FIG_W, FIG_H)))
+  observeEvent(input$dl_png, send_file(session, "Proliferation_curves.png", "image/png", function(f) save_fig(f, the_curves(), FIG_W, FIG_H, dpi = 600)))
+  observeEvent(input$dl_svg, send_file(session, "Proliferation_curves.svg", "image/svg+xml", function(f) save_fig(f, the_curves(), FIG_W, FIG_H, device = svglite::svglite)))
+  observeEvent(input$dl_pdf2, send_file(session, "Proliferation_flies.pdf", "application/pdf", function(f) save_fig(f, the_flies_plot(), FLY_W, FLY_H)))
+  observeEvent(input$dl_png2, send_file(session, "Proliferation_flies.png", "image/png", function(f) save_fig(f, the_flies_plot(), FLY_W, FLY_H, dpi = 600)))
+  observeEvent(input$dl_svg2, send_file(session, "Proliferation_flies.svg", "image/svg+xml", function(f) save_fig(f, the_flies_plot(), FLY_W, FLY_H, device = svglite::svglite)))
   observeEvent(input$dl_results, send_file(session, "Proliferation_results.csv", "text/csv", function(f) write.table(results_csv(), f, sep = ";", row.names = FALSE)))
   observeEvent(input$dl_pf, send_file(session, "Proliferation_flies.csv", "text/csv", function(f) write.csv(pf_out(), f, row.names = FALSE)))
   observeEvent(input$dl_methods, send_file(session, "Proliferation_methods.txt", "text/plain", function(f) writeLines(paste(methods(), collapse = "\n\n"), f)))
