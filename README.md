@@ -1,6 +1,6 @@
 # Fly Proliferation
 
-**Version 1.6.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
+**Version 1.7.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
 
 - where the groups differ, as a simultaneous band of the difference curve;
 - five parameters of each curve and their differences, with 95% intervals: growth, apparent lag, time of fastest growth, time to control and maximum;
@@ -55,6 +55,8 @@ The app opens the example with the seed and the equivalence margins of the origi
    A margin must be wider than the half-width of the 90% interval the app prints, or the interval cannot fit inside it and the test returns inconclusive however small the true difference. On the example those half-widths are 0.37 doublings/h for growth, 0.49 h for the apparent lag, 0.33 h for the time of fastest growth, 0.74 log2 for the maximum and 1.42 h for the time to control, which is why the time to control is prefilled at 2 h. `tools/simulate_margin_calibration.R` shows what a margin on growth allows: with the example curve, 0.5 doublings/h permits a fivefold difference in the final load if the host starts controlling at the same time, so equivalence on growth is a weaker statement than equivalence on the maximum.
 
 5. **Colours** (optional). One colour per group, used in the curves figure, the flies figure and the R code the app writes. Females are orange and males blue by default, as in the other apps of the protocol; "Back to the default colours" undoes any change.
+
+The curves figure puts the three graphs on one line, each about square, with the table of the five parameters under the first two and the caption below. At 174 mm wide it comes out 114 mm tall.
 
 ## What it gives
 

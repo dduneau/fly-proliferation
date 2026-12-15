@@ -14,8 +14,8 @@ has_svglite <- requireNamespace("svglite", quietly = TRUE)
 `%||%` <- function(a, b) if (is.null(a)) b else a
 source("prolif_core.R")
 
-APP_VERSION <- "1.6"
-FIG_W <- 9; FIG_H <- 9              # saved and on-screen shape of the curves figure
+APP_VERSION <- "1.7"
+FIG_W <- 11; FIG_H <- 7.2           # saved and on-screen shape of the curves figure
 FLY_W <- 7.5; FLY_H <- 5
 EXAMPLE_FILE <- "example_proliferation_CS_sexdim.csv"
 EXAMPLE_TIME0 <- "example_time0_CS_sexdim.csv"
@@ -308,12 +308,12 @@ ui <- page_sidebar(
   navset_card_underline(
     nav_panel("Curves",
       uiOutput("rep_pick_curves"),
-      div(style = "max-width: 950px", plotOutput("curves", height = "auto")),
+      div(style = "max-width: 1200px", plotOutput("curves", height = "auto")),
       div(class = "d-flex align-items-end flex-wrap gap-2",
           dl_button("dl_pdf", "PDF"), dl_button("dl_png", "PNG"), if (has_svglite) dl_button("dl_svg", "SVG"),
           div(style = "width: 13rem", selectInput("fig_w", "Width of the saved figure", FIG_WIDTHS,
                                                   selected = 174, selectize = FALSE)),
-          div(style = "width: 8rem", numericInput("fig_h", "Height (mm)", 174,
+          div(style = "width: 8rem", numericInput("fig_h", "Height (mm)", round(174 * FIG_H / FIG_W),
                                                    min = 30, max = 300, step = 5)),
           div(style = "width: 7rem", numericInput("fig_pt", "Font (pt)", 7, min = 4, max = 16, step = 0.5))),
       p(class = "small text-muted mt-1",
@@ -621,7 +621,7 @@ server <- function(input, output, session) {
   fig_pt <- reactive({ v <- suppressWarnings(as.numeric(input$fig_pt)); if (is.na(v) || v <= 0) 7 else v })
   # the height box follows the width unless it is changed by hand
   observeEvent(input$fig_w, updateNumericInput(session, "fig_h",
-    value = round(as.numeric(input$fig_w) * PUB_RATIO)), ignoreInit = TRUE)
+    value = round(as.numeric(input$fig_w) * FIG_H / FIG_W)), ignoreInit = TRUE)
   save_fig <- function(f, p, w_in, h_in, mm_h = NULL, ...) {
     g <- pub_figure(p, fig_pt(), fig_mm()); d <- pub_size(fig_mm(), w_in, h_in, mm_h)
     ggsave(f, g, width = d$width, height = d$height, units = d$units, ...)

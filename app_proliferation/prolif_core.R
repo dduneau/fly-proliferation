@@ -265,8 +265,9 @@ plot_curves <- function(res, tab, cols, xlab = "Time post-injection (h)") {
     labs(title = paste0("Five parameters examined, ", lv[2], " - ", lv[1])) + theme_void(base_size = 11) +
     theme(plot.title = element_text(face = "bold", size = 11), plot.margin = margin(5, 5, 5, 15))
 
-  (p_load + p_rate) / (p_diff + p_tab) +
-    patchwork::plot_layout(guides = "collect") +
+  # the three graphs on one line, each about square, with the table under the first two
+  (p_load + p_rate + p_diff + p_tab) +
+    patchwork::plot_layout(guides = "collect", design = "ABC\nDD#", heights = c(1, 0.62)) +
     patchwork::plot_annotation(caption = paste0(
       "GAM fits with 95% bands (simultaneous for the difference), including smoothing uncertainty; both groups start at the dose measured at time 0.\n",
       "Fitted load: end of the apparent lag (dotted tangent at the steepest point) and maximum. Growth rate: time of fastest growth, and time to control\n",
