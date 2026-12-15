@@ -256,9 +256,9 @@ plot_curves <- function(res, tab, cols, xlab = "Time post-injection (h)") {
   hdr <- nrow(p) + 1.2
   p_tab <- ggplot(tb) +
     geom_text(aes(0, y, label = par), hjust = 0, size = 3.4) +
-    geom_text(aes(0.45, y, label = d), hjust = 0, size = 3.4) +
-    geom_text(aes(0.82, y, label = v, fontface = ifelse(startsWith(v, "differ"), "bold", "plain")), hjust = 0, size = 3.2) +
-    annotate("text", x = c(0, 0.45, 0.82), y = hdr, label = c("Parameter", "Difference\n[95% interval]", "Reading"), vjust = 0.3, lineheight = 0.9,
+    geom_text(aes(0.52, y, label = d), hjust = 0, size = 3.4) +
+    geom_text(aes(0.86, y, label = v, fontface = ifelse(startsWith(v, "differ"), "bold", "plain")), hjust = 0, size = 3.2) +
+    annotate("text", x = c(0, 0.52, 0.86), y = hdr, label = c("Parameter", "Difference\n[95% interval]", "Reading"), vjust = 0.3, lineheight = 0.9,
              hjust = 0, size = 3.4, fontface = "bold") +
     annotate("segment", x = 0, xend = 1.02, y = hdr - 0.65, yend = hdr - 0.65, linewidth = 0.3) +
     scale_x_continuous(limits = c(0, 1.05), expand = c(0, 0)) + scale_y_continuous(limits = c(0.4, hdr + 0.7)) +

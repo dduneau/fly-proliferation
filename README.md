@@ -1,6 +1,6 @@
 # Fly Proliferation
 
-**Version 1.4.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
+**Version 1.6.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
 
 - where the groups differ, as a simultaneous band of the difference curve;
 - five parameters of each curve and their differences, with 95% intervals: growth, apparent lag, time of fastest growth, time to control and maximum;
@@ -101,7 +101,7 @@ The model is not symmetric in the two groups: the reference has its own smooth a
 
 ### Saving a figure for a journal
 
-Under each figure, choose the width of the saved file and the size of its text. The file is written at that width in millimetres with the text at that many points, so it is placed in the manuscript without resizing: shrinking a figure afterwards shrinks its text with it. Cell Press columns are 85, 114 and 174 mm, and ask for 6 to 8 pt. The caption is rewrapped to the chosen width, and PNG is written at 600 dpi. Points, marks and line widths are scaled with the text, so the drawing does not look heavy beside it; lines are held at 0.5 pt or more so they still print. SVG keeps the text editable, so labels can be adjusted in Illustrator or Inkscape.
+Under each figure, choose the width and height of the saved file and the size of its text. The file is written at that width in millimetres with the text at that many points, so it is placed in the manuscript without resizing: shrinking a figure afterwards shrinks its text with it. Cell Press columns are 85, 114 and 174 mm, and ask for 6 to 8 pt. The caption is rewrapped to the chosen width, and PNG is written at 600 dpi. Points, marks and line widths are scaled with the text, so the drawing does not look heavy beside it; lines are held at 0.5 pt or more so they still print. Margins and the gaps between panels scale too, so the figure tightens as the text shrinks. The shape is the one on screen: to take up less of the page, narrow the figure rather than flatten it, since flattening compresses the y axis and makes a real difference between curves look smaller than it is. The height box is there if you need it anyway. SVG keeps the text editable, so labels can be adjusted in Illustrator or Inkscape.
 
 ## Repository layout and updating
 
