@@ -14,7 +14,7 @@ has_svglite <- requireNamespace("svglite", quietly = TRUE)
 `%||%` <- function(a, b) if (is.null(a)) b else a
 source("prolif_core.R")
 
-APP_VERSION <- "1.1"
+APP_VERSION <- "1.2"
 FIG_W <- 9.5; FIG_H <- 8.5          # saved and on-screen shape of the curves figure
 FLY_W <- 7.5; FLY_H <- 5
 EXAMPLE_FILE <- "example_proliferation_CS_sexdim.csv"
@@ -267,7 +267,7 @@ server <- function(input, output, session) {
     # the seed and the equivalence margins of the original analysis
     updateNumericInput(session, "seed", value = 99)
     updateNumericInput(session, "m_growth", value = 0.5); updateNumericInput(session, "m_lag", value = 1)
-    updateNumericInput(session, "m_onset", value = 1); updateNumericInput(session, "m_control", value = 1)
+    updateNumericInput(session, "m_onset", value = 1); updateNumericInput(session, "m_control", value = 2)
     updateNumericInput(session, "m_max", value = 1)
   })
 

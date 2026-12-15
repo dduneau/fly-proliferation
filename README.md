@@ -1,6 +1,6 @@
 # Fly Proliferation
 
-**Version 1.1.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
+**Version 1.2.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
 
 - where the groups differ, as a simultaneous band of the difference curve;
 - five parameters of each curve and their differences, with 95% intervals: growth, apparent lag, time of fastest growth, time to control and maximum;
@@ -36,7 +36,7 @@ Both are per-fly tables saved by CFU Drop Counter with the protocol's settings: 
 
 This experiment predates the protocol's plate design. Each dilution was spotted on its own lid, so in CFU Drop Counter each lid was given its own plate name (plate01_dil5 …) and each fly one layout row per lid. A second set of 8 time zero tubes was not used as the inoculum and is not included.
 
-The app opens the example with the seed and the equivalence margins of the original analysis: seed 99; margins of 0.5 doublings/h for growth, 1 h for the apparent lag, the time of fastest growth and the time to control, and 1 log2 for the maximum. It then gives the figure of the protocol.
+The app opens the example with the seed and the equivalence margins of the original analysis: seed 99; margins of 0.5 doublings/h for growth, 1 h for the apparent lag and the time of fastest growth, 2 h for the time to control, and 1 log2 for the maximum. It then gives the figure of the protocol.
 
 ## Using the app
 
@@ -46,11 +46,13 @@ The app opens the example with the seed and the equivalence margins of the origi
    - **Replicate experiment** (optional): each replicate is fitted separately, with its own inoculum, and the differences are compared between replicates rather than pooled (protocol, Note on replicated experiments).
 3. **Model.**
    - **Time points used**: leave some out to see how much the parameters depend on the sampling density; time 0 is always kept.
-   - **Basis dimension k**: start with 6, and increase it if the basis check shows too little flexibility.
+   - **Basis dimension k**: starts at 10, or at the number of time points when there are fewer. Increase it if the basis check shows too little flexibility. Set too low, it flattens the peak of the curve and can hide a real difference in the time to control.
    - **Random seed**: reported with the results.
 
    The 10,000 draws and the definition of time to control (growth below 10% of its maximum) are fixed, as in the protocol.
 4. **Equivalence margins** (optional). Set them before looking at the results. A parameter is called equivalent when the 90% interval of its difference lies within the margin; otherwise the comparison is inconclusive. Without a margin, no equivalence is declared.
+
+   A margin must be wider than the half-width of the 90% interval the app prints, or the interval cannot fit inside it and the test returns inconclusive however small the true difference. On the example those half-widths are 0.37 doublings/h for growth, 0.49 h for the apparent lag, 0.33 h for the time of fastest growth, 0.74 log2 for the maximum and 1.42 h for the time to control, which is why the time to control is prefilled at 2 h. `tools/simulate_margin_calibration.R` shows what a margin on growth allows: with the example curve, 0.5 doublings/h permits a fivefold difference in the final load if the host starts controlling at the same time, so equivalence on growth is a weaker statement than equivalence on the maximum.
 
 ## What it gives
 
@@ -100,7 +102,9 @@ The model is not symmetric in the two groups: the reference has its own smooth a
 ```
 app_proliferation/   the app: app.R, prolif_core.R (the analysis) and the two example files (edit here)
 docs/                the published site, made by shinylive from app_proliferation/ (do not edit)
-tools/               simulate_no_difference.R, the check of the tests above (not part of the app)
+tools/               checks that are not part of the app: simulate_no_difference.R (the levels above),
+                     simulate_margin_calibration.R (what a margin on growth allows, and the precision available),
+                     simulate_level_by_k.R and simulate_level_constant_variance.R
 ```
 
 To update the app, edit `app_proliferation/app.R` or `prolif_core.R`, then in R, from the repository folder:
