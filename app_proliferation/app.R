@@ -15,7 +15,7 @@ has_svglite <- requireNamespace("svglite", quietly = TRUE)
 source("prolif_core.R")
 
 APP_VERSION <- "1.2"
-FIG_W <- 9.5; FIG_H <- 8.5          # saved and on-screen shape of the curves figure
+FIG_W <- 9; FIG_H <- 9              # saved and on-screen shape of the curves figure
 FLY_W <- 7.5; FLY_H <- 5
 EXAMPLE_FILE <- "example_proliferation_CS_sexdim.csv"
 EXAMPLE_TIME0 <- "example_time0_CS_sexdim.csv"
@@ -23,13 +23,14 @@ N_SIM <- 10000          # protocol, step 4
 CONTROL_FRAC <- 0.1     # protocol, step 6d
 PALETTE <- c("#1f5fbf", "#e8850c", "#2a9d6f", "#c0398a", "#7a5cc4", "#8c6d1f", "#3a3a3a", "#d1453b")
 # Female orange and male blue in every app of the protocol, whatever the order
-group_colours <- function(lv) {
+group_colours <- function(lv, custom = NULL) {
   cols <- setNames(rep(NA_character_, length(lv)), lv)
   low <- tolower(lv)
   cols[low %in% c("female", "females", "f")] <- "#e8850c"
   cols[low %in% c("male", "males", "m")] <- "#1f5fbf"
   free <- setdiff(PALETTE, cols)
   cols[is.na(cols)] <- rep(free, length.out = sum(is.na(cols)))
+  hit <- intersect(names(custom), lv); cols[hit] <- unlist(custom[hit])   # colours chosen by the user
   cols
 }
 
@@ -149,7 +150,7 @@ methods_text <- function(all, tabs, s, info) {
 r_code <- function(s) {
   core <- paste(readLines("prolif_core.R", warn = FALSE), collapse = "\n")
   mg <- paste(sprintf("%s = %s", names(s$margins), ifelse(is.finite(s$margins), s$margins, "NA")), collapse = ", ")
-  cols <- group_colours(s$lv)
+  cols <- group_colours(s$lv, s$cols)
   paste0(core, '
 
 # ================================================================== analysis
@@ -170,7 +171,7 @@ for (r in unique(d$replicate)) {                  # each replicate experiment se
   print(res$band_excl)          # step 5: where the simultaneous band excludes zero
   print(tab$params)             # steps 6, 8, 9
   print(tab$exist)              # draws in which each quantity exists
-  ggsave(paste0("Proliferation_curves_", r, ".pdf"), plot_curves(res, tab, cols), width = 9.5, height = 8.5)
+  ggsave(paste0("Proliferation_curves_", r, ".pdf"), plot_curves(res, tab, cols), width = ', FIG_W, ', height = ', FIG_H, ')
 }
 ')
 }
@@ -218,6 +219,10 @@ ui <- page_sidebar(
         numericInput("m_onset", "Time of fastest growth (h)", NA, min = 0, step = 0.5),
         numericInput("m_control", "Time to control (h)", NA, min = 0, step = 0.5),
         numericInput("m_max", "Maximum (log2 CFU)", NA, min = 0, step = 0.5)),
+      accordion_panel("Colours", icon = icon("palette"),
+        p(class = "small text-muted", "One colour per group, used in every figure and written into the R code."),
+        uiOutput("colour_pickers"),
+        actionLink("reset_cols", "Back to the default colours")),
       accordion_panel("Columns and labels", icon = icon("table-columns"),
         p(class = "small text-muted", "Found automatically in a table from CFU Drop Counter."),
         selectInput("time", "Time post-injection (h)", NULL),
@@ -298,6 +303,20 @@ server <- function(input, output, session) {
   fly_groups <- reactive({ req(rv$d, nzchar(input$group %||% ""), nzchar(input$time %||% "")); tt <- num(rv$d[[input$time]]); chr(rv$d[[input$group]])[is.finite(tt) & tt > 0] })
   observeEvent(list(rv$d, input$group), { req(nzchar(input$group %||% "")); updateTextInput(session, "order", value = paste(default_order(fly_groups()), collapse = ", ")) })
 
+  # colours chosen by the user, kept by group name
+  custom_cols <- reactiveVal(list())
+  observeEvent(input$pick_col, { cc <- custom_cols(); cc[[input$pick_col$lv]] <- input$pick_col$col; custom_cols(cc) })
+  observeEvent(input$reset_cols, custom_cols(list()))
+  output$colour_pickers <- renderUI({
+    g <- lv(); req(length(g))
+    cur <- group_colours(g, custom_cols())
+    lapply(seq_along(g), function(i) div(class = "d-flex align-items-center gap-2 mb-1",
+      tags$input(type = "color", value = unname(cur[i]), style = "width:2.5rem; height:1.8rem; border:none; padding:0; background:none;",
+                 onchange = sprintf("Shiny.setInputValue('pick_col', {lv: %s, col: this.value}, {priority: 'event'})",
+                                    jsonlite::toJSON(g[i], auto_unbox = TRUE))),
+      span(g[i])))
+  })
+
   settings <- reactive({
     lv_all <- order_levels(fly_groups(), input$order)
     mg <- c(growth = input$m_growth, lag = input$m_lag, onset = input$m_onset, control = input$m_control, max = input$m_max)
@@ -306,7 +325,7 @@ server <- function(input, output, session) {
          status_col = input$status_col %||% "", lod_col = input$lod_col %||% "", id = input$id %||% "",
          filter_col = input$filter_col %||% "", filter_vals = input$filter_vals %||% character(0),
          replicate = input$replicate %||% "", times = num(input$times), k = max(3, round(input$k %||% 6)), seed = round(input$seed %||% 1),
-         margins = mg, xlab = input$xlab)
+         margins = mg, xlab = input$xlab, cols = custom_cols())
   })
 
   # the time zero tubes: same columns as a per-fly table of CFU Drop Counter, found by name
@@ -425,7 +444,7 @@ server <- function(input, output, session) {
   the_curves <- reactive({
     r <- pick(input$rep_curves); res <- results()[[r]]; tab <- tabs()[[r]]
     validate(need(!inherits(res, "error"), "The model could not be fitted for this replicate."))
-    p <- plot_curves(res, tab, group_colours(lv()), xlab = settings()$xlab)
+    p <- plot_curves(res, tab, group_colours(lv(), custom_cols()), xlab = settings()$xlab)
     if (r != "All") p + patchwork::plot_annotation(title = r) else p
   })
   # same shape on screen as the saved file (11 x 8.5 in), whatever the width of the window
@@ -434,7 +453,7 @@ server <- function(input, output, session) {
   the_flies_plot <- reactive({
     r <- pick(input$rep_flies); pf <- flies(); s <- settings()
     fl <- pf[pf$replicate == r & (pf$role == "inoculum" | pf$time %in% s$times) & !grepl("^no \\((Above|Estimation)", pf$used), ]
-    p <- plot_flies(fl, lv(), 0, group_colours(lv()), xlab = s$xlab)
+    p <- plot_flies(fl, lv(), 0, group_colours(lv(), custom_cols()), xlab = s$xlab)
     if (r != "All") p + ggtitle(r) else p
   })
   output$flies_plot <- renderPlot(the_flies_plot(), res = 96, height = function() round(session$clientData$output_flies_plot_width * FLY_H / FLY_W))
