@@ -14,13 +14,13 @@ has_svglite <- requireNamespace("svglite", quietly = TRUE)
 `%||%` <- function(a, b) if (is.null(a)) b else a
 source("prolif_core.R")
 
-APP_VERSION <- "1.7"
+APP_VERSION <- "0.9"
 FIG_W <- 11; FIG_H <- 7.2           # saved and on-screen shape of the curves figure
 FLY_W <- 7.5; FLY_H <- 5
 EXAMPLE_FILE <- "example_proliferation_CS_sexdim.csv"
 EXAMPLE_TIME0 <- "example_time0_CS_sexdim.csv"
-N_SIM <- 10000          # protocol, step 4
-CONTROL_FRAC <- 0.1     # protocol, step 6d
+N_SIM <- 10000          # protocol, step 3
+CONTROL_FRAC <- 0.1     # protocol, step 9
 PALETTE <- c("#1f5fbf", "#e8850c", "#2a9d6f", "#c0398a", "#7a5cc4", "#8c6d1f", "#3a3a3a", "#d1453b")
 # Female orange and male blue in every app of the protocol, whatever the order
 group_colours <- function(lv, custom = NULL) {
@@ -183,7 +183,7 @@ methods_text <- function(all, tabs, s, info) {
             info$n_t0, info$dose),
     sprintf("Log2 load was modelled against time post-injection with a generalized additive model: a smooth for %s and, for %s, a difference smooth entered through an ordered factor, each with basis dimension k = %d and with smoothing parameters estimated by REML. The difference smooth was constrained to zero at time 0.",
             lv[1], lv[2], first$k_use),
-    sprintf("Uncertainty was obtained from %s coefficient vectors drawn from the fitted model, with the covariance including the uncertainty in the smoothing parameters (random seed %d); 95%% intervals are the 2.5th and 97.5th percentiles across the draws. Whether the groups differ was assessed by a simultaneous 95%% band of the difference curve, computed from the same draws, and by the approximate test of the difference smooth.",
+    sprintf("Uncertainty was obtained from %s coefficient vectors drawn from the fitted model, with the covariance including the uncertainty in the smoothing parameters (random seed %d); 95%% intervals are the 2.5th and 97.5th percentiles across the draws. Whether the groups differ was assessed by a simultaneous 95%% band of the difference curve, computed from the same draws; the approximate test of the difference smooth is reported alongside but was not used to decide (Wood, 2013).",
             format(N_SIM, big.mark = ","), s$seed),
     sprintf("Five parameters were read from each curve, with the steepest point sought from %g h, the first sampled time after the start, since nothing is observed between the inoculum and the first flies: growth, the steepest slope (doublings per hour); the apparent lag, the time at which the tangent at the steepest point crosses the fitted load at time 0, which is positive for any curve that accelerates and is not by itself evidence of a phase without growth; the time of fastest growth, at which growth begins to slow; the time to control, the first time after it at which the slope falls below %.0f%% of its maximum; and the maximum load within the window. Each parameter and each difference between the groups is given with its 95%% interval%s.",
             first$t_from, 100 * CONTROL_FRAC,
@@ -236,10 +236,10 @@ for (r in unique(d$replicate)) {                  # each replicate experiment se
   res <- prolif_fit(x, k = ', s$k, ', n_sim = ', N_SIM, ', seed = ', s$seed, ', control_frac = ', CONTROL_FRAC, ')
   tab <- prolif_summary(res, margins)
   cat("\\n==== ", r, "\\n")
-  print(res$smooth_test)        # step 2: the difference smooth tests whether the groups differ
-  print(res$kcheck)             # step 3: basis check
-  print(res$band_excl)          # step 5: where the simultaneous band excludes zero
-  print(tab$params)             # steps 6, 8, 9
+  print(res$smooth_test)        # reported alongside; the band decides, not this p-value
+  print(res$kcheck)             # step 2: basis check
+  print(res$band_excl)          # step 4: where the simultaneous band excludes zero
+  print(tab$params)             # steps 5 to 13
   print(tab$exist)              # draws in which each quantity exists
   ggsave(paste0("Proliferation_curves_", r, ".pdf"), plot_curves(res, tab, cols), width = ', FIG_W, ', height = ', FIG_H, ')
 }
@@ -463,7 +463,7 @@ server <- function(input, output, session) {
   lv <- reactive(attr(flies(), "lv"))
   reps <- reactive(unique(flies()$replicate))
 
-  # steps 2 to 6: one fit per replicate (only on data, k, seed and time points)
+  # steps 1 to 4: one fit per replicate (only on data, k, seed and time points)
   results <- reactive({
     pf <- flies(); s <- settings(); l <- lv()
     used <- pf[pf$used == "yes", ]
@@ -476,7 +476,7 @@ server <- function(input, output, session) {
     })
     out
   })
-  # steps 6, 8 and 9 (margins change no fit)
+  # steps 5 to 13 (margins change no fit)
   tabs <- reactive({ s <- settings(); lapply(results(), function(r) if (inherits(r, "error")) r else prolif_summary(r, s$margins)) })
 
   output$data_info <- renderText({
@@ -546,17 +546,17 @@ server <- function(input, output, session) {
       if (inherits(res, "error")) return(p(sprintf("%s: the model could not be fitted (%s).", nm, conditionMessage(res))))
       st <- res$smooth_test; kc <- res$kcheck; be <- res$band_excl
       tagList(if (nm != "All") h5(nm),
-        h6("Where the groups differ: simultaneous 95% band of the difference (step 5)"),
+        h6("Where the groups differ: simultaneous 95% band of the difference (step 4)"),
         p(if (nrow(be)) paste0("The band excludes zero from ", paste(sprintf("%.1f to %.1f h (%s)", be$From, be$To, be$Sign), collapse = "; "), ".")
           else "The band includes zero over the whole window: no difference is shown at any time."),
         p(class = "small text-muted", "This is the test of whether the groups differ at any time. In simulations of the protocol's design with no difference, the band excluded zero in 3% of experiments when the spread of loads was constant, but in about 10% when the spread grew over the window as it does in real data, because the model assumes it does not. A difference confined to the end of the window, where the spread is largest, therefore deserves more caution than its interval suggests. At time 0 the difference is zero by construction, so where the band first excludes zero depends on the anchoring and the smoothing; it is not an estimate of when the groups began to diverge."),
-        h6("Difference smooth (step 2)"),
+        h6("Difference smooth (reported, but the band decides)"),
         renderTable(transform(st, edf = f1(edf), F = f1(F), p = fmt_p(p))),
         p(class = "small text-muted", "The p-values of smooths are approximate. In the same simulations the difference smooth gave p < 0.05 in 7% of experiments with no difference and a constant spread, and 15% with the observed spread: read it with the band, not instead of it."),
-        h6(sprintf("Basis check, k = %d (step 3)", res$k_use)),
+        h6(sprintf("Basis check, k = %d (step 2)", res$k_use)),
         renderTable(transform(kc, edf = f1(edf), k_index = f1(k_index), p = fmt_p(p))),
         p(class = "small text-muted", "A k-index below 1 with a small p and an edf close to k' means too little flexibility: increase k, and report how the parameters change."),
-        h6(sprintf("Five parameters and their differences (steps 6, 8 and 9; seed %d, %s draws)", res$seed, format(res$n_sim, big.mark = ","))),
+        h6(sprintf("Five parameters and their differences (steps 5 to 13; seed %d, %s draws)", res$seed, format(res$n_sim, big.mark = ","))),
         renderTable(params_table(tab, l)),
         p(class = "small text-muted", "Five parameters were examined; weigh the pattern rather than one verdict. Growth, apparent lag and time of fastest growth are all read from the steepest point, so they are not independent (see the correlations below). Differ: the 95% interval of the difference excludes 0 (\"differ, within margin\" when its 90% interval also lies within the margin: real, but smaller than the difference set as meaningful). Equivalent: the 90% interval lies within the margin. A non-significant difference is not evidence of equality."),
         if (any(is.finite(tab$lag_rate$est)))

@@ -1,6 +1,6 @@
 # Fly Proliferation
 
-**Version 1.7.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
+**Version 0.9.** A web app that compares the early proliferation of bacteria in two groups of flies, as described in the protocol (section "Early proliferation"). It fits a generalized additive model of log2 load against time, in which both curves start at the inoculum measured by injecting into PBS. From it, the app gives:
 
 - where the groups differ, as a simultaneous band of the difference curve;
 - five parameters of each curve and their differences, with 95% intervals: growth, apparent lag, time of fastest growth, time to control and maximum;
@@ -16,7 +16,7 @@ The analysis is R itself (package `mgcv`). The app is built with shinylive, so R
 Two tables, both saved by **[CFU Drop Counter](https://dduneau.github.io/cfu-drop-counter/)** (Load step, log2). The loads are estimated there, once, so that every app uses the same estimate.
 
 1. **The flies**: the per-fly table of the flies sampled after injection, one row per fly. The layout file given to CFU Drop Counter must carry the columns this analysis needs: the group (sex, genotype …), the time post-injection in hours and, if there is more than one, the replicate experiment.
-2. **Time zero**: the per-fly table of the Time 0 plate, one row per tube injected into PBS. It needs no group or time: the dose was measured in PBS and belongs to neither group. The app merges these tubes with the flies as observations at time 0, the common start of both curves (protocol, step 2). With a replicate column of the same name, each replicate starts at its own dose; without one, all replicates share it.
+2. **Time zero**: the per-fly table of the Time 0 plate, one row per tube injected into PBS. It needs no group or time: the dose was measured in PBS and belongs to neither group. The app merges these tubes with the flies as observations at time 0, the common start of both curves (protocol, step 1). With a replicate column of the same name, each replicate starts at its own dose; without one, all replicates share it.
 
 Further rules:
 
@@ -110,12 +110,23 @@ Under each figure, choose the width and height of the saved file and the size of
 ```
 app_proliferation/   the app: app.R, prolif_core.R (the analysis) and the two example files (edit here)
 docs/                the published site, made by shinylive from app_proliferation/ (do not edit)
+run_me.R             tidies the folder, rebuilds docs/ and checks it before you push
 tools/               checks that are not part of the app: simulate_no_difference.R (the levels above),
                      simulate_margin_calibration.R (what a margin on growth allows, and the precision available),
                      simulate_level_by_k.R and simulate_level_constant_variance.R
 ```
 
-To update the app, edit `app_proliferation/app.R` or `prolif_core.R`, then in R, from the repository folder:
+To update the app, edit `app_proliferation/app.R` or `prolif_core.R`, then open R in this folder and run:
+
+```r
+source("run_me.R")
+```
+
+It moves stray files out of `app_proliferation/` so they are not bundled into the page, checks the
+packages, rebuilds `docs/`, writes `docs/.nojekyll`, and stops with an error if the version in the
+rebuilt site does not match the one in `app.R`, which is what catches an export that silently used
+older code. The version shown next to the app's title is the quickest way to tell which version the
+live site is serving. The equivalent by hand is:
 
 ```r
 shinylive::export("app_proliferation", "docs")

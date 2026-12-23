@@ -7,7 +7,7 @@
 #   time       hours post-injection; the inoculum, measured by injecting into PBS, at time 0
 #   group      factor with two levels; the first is the reference. The inoculum rows carry the
 #              reference level: the dose was measured in PBS and belongs to neither group, the
-#              level is bookkeeping (protocol, step 2)
+#              level is bookkeeping (protocol, step 1)
 #   log2_load  log2 bacteria per fly (CFU Drop Counter, Load step), flies with a load only
 
 library(mgcv)
@@ -18,7 +18,7 @@ PARAM_NAMES <- c(growth = "Growth (doublings/h)", lag = "Apparent lag (h)",
                  onset = "Time of fastest growth (h)",
                  control = "Time to control (h)", max = "Maximum (log2 CFU)")
 
-# ------------------------------------------------------------------ steps 2 to 6
+# ------------------------------------------------------------------ steps 1 to 4
 # Fit the GAM, draw coefficient vectors, and compute the curves, the simultaneous band of the
 # difference and the five parameters of each curve, for the fit and for every draw.
 prolif_fit <- function(d, k = 6, n_sim = 10000, seed = 1, control_frac = 0.1, n_grid = 200,
@@ -44,7 +44,7 @@ prolif_fit <- function(d, k = 6, n_sim = 10000, seed = 1, control_frac = 0.1, n_
   # ordered factor, each penalized by REML; the difference smooth is constrained to 0 at t0.
   # Its p-value (summary) is approximate: in simulations of the protocol's design with no
   # difference it was below 0.05 in 7% of experiments with a constant spread of loads and 15%
-  # with the spread observed in real data. The simultaneous band (step 5) is the one to read,
+  # with the spread observed in real data. The simultaneous band (step 4) is the one to read,
   # at 3% and about 10% under the same two conditions.
   fit <- gam(log2_load ~ s(time, k = k_use) + s(time, by = groupO, k = k_use, pc = t0),
              data = d, method = "REML")
@@ -139,7 +139,7 @@ prolif_fit <- function(d, k = 6, n_sim = 10000, seed = 1, control_frac = 0.1, n_
        n = c(inoculum = sum(d$time == t0), table(droplevels(d$group[d$time > t0]))))
 }
 
-# ------------------------------------------------------------------ steps 6, 8 and 9
+# ------------------------------------------------------------------ steps 5 to 13
 # Each parameter with its 95% interval, the difference with its 95% interval, and, where a
 # margin was set before the data were examined, equivalence from the 90% interval.
 prolif_summary <- function(res, margins = c(growth = NA, lag = NA, onset = NA, control = NA, max = NA)) {
